@@ -57,6 +57,12 @@ pub trait Hooks: Send + Sync + 'static {
         restore: Option<Restore>,
         env: &mut HashMap<String, String>,
     ) -> Option<Wrapped>;
+    /// Whether `restore` names a shell that still runs, so [`Hooks::wrap`] will reattach to it.
+    /// Then the terminal doesn't wait for the directory's shell environment (a login shell run
+    /// to read it) or a toolchain: both are only for a new shell.
+    fn reattaches(&self, _restore: &Restore) -> bool {
+        false
+    }
     /// The foreground process group of the real shell behind `key` (for titles and cwd).
     fn foreground_pid(&self, key: u64) -> Option<u32>;
     /// Persist `key` for a terminal item; called on every workspace serialization.

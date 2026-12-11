@@ -341,7 +341,13 @@ impl Project {
             });
         }
         let settings = TerminalSettings::get(settings_location, cx).clone();
-        let detect_venv = settings.detect_venv.as_option().is_some();
+        // Orkesto: reattaching to a running Host shell needs neither its environment nor a
+        // toolchain; waiting for them held the terminal (and its pane) back after a restart.
+        let reattaches = !is_via_remote
+            && orkesto_restore.as_ref().is_some_and(|restore| {
+                terminal::orkesto::hooks().is_some_and(|hooks| hooks.reattaches(restore))
+            });
+        let detect_venv = settings.detect_venv.as_option().is_some() && !reattaches;
         let local_path = if is_via_remote { None } else { path.clone() };
 
         // See create_terminal_task: scope the toolchain lookup to the
@@ -391,8 +397,11 @@ impl Project {
         let path_style = self.path_style(cx);
 
         // Prepare a task for resolving the environment
-        let env_task =
-            self.resolve_directory_environment(&env_shell, path.clone(), remote_client.clone(), cx);
+        let env_task = if reattaches {
+            Task::ready(None).shared()
+        } else {
+            self.resolve_directory_environment(&env_shell, path.clone(), remote_client.clone(), cx)
+        };
 
         let lang_registry = self.languages.clone();
         cx.spawn(async move |project, cx| {
