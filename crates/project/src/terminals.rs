@@ -344,6 +344,7 @@ impl Project {
         // Orkesto: reattaching to a running Host shell needs neither its environment nor a
         // toolchain; waiting for them held the terminal (and its pane) back after a restart.
         let reattaches = !is_via_remote
+            && !terminal::HeadlessTerminal::is_enabled(cx)
             && orkesto_restore.as_ref().is_some_and(|restore| {
                 terminal::orkesto::hooks().is_some_and(|hooks| hooks.reattaches(restore))
             });
@@ -520,6 +521,12 @@ impl Project {
         // We cannot clone the task's terminal, as it will effectively re-spawn the task, which might not be desirable.
         // For now, create a new shell instead.
         if terminal.read(cx).task().is_some() {
+            return self.create_terminal_shell(cwd, cx);
+        }
+        // Orkesto: a terminal that reattached to a Host shell has neither the directory's
+        // environment nor an activation script to copy: a new shell in its directory gets both.
+        if terminal.read(cx).orkesto_restored() {
+            let cwd = terminal.read(cx).working_directory().or(cwd);
             return self.create_terminal_shell(cwd, cx);
         }
         let local_path = if self.is_via_remote_server() {
