@@ -14,11 +14,17 @@ pub use remote_client::{
     RemotePlatform, connect, has_active_connection,
 };
 pub use remote_identity::RemoteConnectionIdentity;
+// Orkesto: what a custom transport outside this crate needs (crates/app/remote_iroh).
+pub use remote_client::CustomConnectionBuilder;
 pub use transport::docker::DockerConnectionOptions;
 pub use transport::ssh::{SshConnectionOptions, SshPortForwardOption};
 pub use transport::wsl::WslConnectionOptions;
 #[cfg(target_os = "windows")]
 pub use transport::wsl::wsl_path_to_windows_path;
+pub use transport::{
+    handle_rpc_messages_over_child_process_stdio, os_version_command, parse_os_version,
+    parse_platform,
+};
 
 #[cfg(any(test, feature = "test-support"))]
 pub use transport::mock::{

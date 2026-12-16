@@ -1287,6 +1287,24 @@ impl RemoteClient {
     }
 }
 
+/// Orkesto: lets the app provide a connection for options it recognizes (its iroh transport,
+/// crates/app/remote_iroh), as `MockConnectionRegistry` does for tests. Consulted by
+/// [`ConnectionPool::connect`] before the built-in transports; `None` falls through to them.
+pub struct CustomConnectionBuilder(
+    #[allow(clippy::type_complexity)]
+    pub  Arc<
+        dyn Fn(
+                RemoteConnectionOptions,
+                Arc<dyn RemoteClientDelegate>,
+                &mut AsyncApp,
+            ) -> Option<Task<Result<Arc<dyn RemoteConnection>>>>
+            + Send
+            + Sync,
+    >,
+);
+
+impl Global for CustomConnectionBuilder {}
+
 enum ConnectionPoolEntry {
     Connecting(WeakShared<Task<Result<Arc<dyn RemoteConnection>, Arc<anyhow::Error>>>>),
     Connected(Weak<dyn RemoteConnection>),
@@ -1346,32 +1364,17 @@ impl ConnectionPool {
                 let opts = opts.clone();
                 let delegate = delegate.clone();
                 async move |cx| {
-                    let connection = match opts.clone() {
-                        RemoteConnectionOptions::Ssh(opts) => {
-                            SshRemoteConnection::new(opts, known_os, delegate, cx)
-                                .await
-                                .map(|connection| Arc::new(connection) as Arc<dyn RemoteConnection>)
-                        }
-                        RemoteConnectionOptions::Wsl(opts) => {
-                            WslRemoteConnection::new(opts, delegate, cx)
-                                .await
-                                .map(|connection| Arc::new(connection) as Arc<dyn RemoteConnection>)
-                        }
-                        RemoteConnectionOptions::Docker(opts) => {
-                            DockerExecConnection::new(opts, delegate, cx)
-                                .await
-                                .map(|connection| Arc::new(connection) as Arc<dyn RemoteConnection>)
-                        }
-                        #[cfg(any(test, feature = "test-support"))]
-                        RemoteConnectionOptions::Mock(opts) => match cx.update(|cx| {
-                            cx.default_global::<crate::transport::mock::MockConnectionRegistry>()
-                                .take(&opts)
-                        }) {
-                            Some(connection) => Ok(connection.await as Arc<dyn RemoteConnection>),
-                            None => Err(anyhow!(
-                                "Mock connection not found. Call MockConnection::new() first."
-                            )),
-                        },
+                    // Orkesto: a registered custom transport gets the first say.
+                    let custom = cx
+                        .update(|cx| {
+                            cx.try_global::<CustomConnectionBuilder>()
+                                .map(|builder| builder.0.clone())
+                        })
+                        .and_then(|builder| builder(opts.clone(), delegate.clone(), cx));
+                    let connection = if let Some(task) = custom {
+                        task.await
+                    } else {
+                        Self::builtin_connection(opts.clone(), known_os, delegate, cx).await
                     };
 
                     cx.update_global(|pool: &mut Self, _| {
@@ -1401,6 +1404,37 @@ impl ConnectionPool {
                 .insert(opts.clone(), ConnectionPoolEntry::Connecting(task));
         }
         task
+    }
+
+    async fn builtin_connection(
+        opts: RemoteConnectionOptions,
+        known_os: Option<RemoteOs>,
+        delegate: Arc<dyn RemoteClientDelegate>,
+        cx: &mut AsyncApp,
+    ) -> Result<Arc<dyn RemoteConnection>> {
+        match opts {
+            RemoteConnectionOptions::Ssh(opts) => {
+                SshRemoteConnection::new(opts, known_os, delegate, cx)
+                    .await
+                    .map(|connection| Arc::new(connection) as Arc<dyn RemoteConnection>)
+            }
+            RemoteConnectionOptions::Wsl(opts) => WslRemoteConnection::new(opts, delegate, cx)
+                .await
+                .map(|connection| Arc::new(connection) as Arc<dyn RemoteConnection>),
+            RemoteConnectionOptions::Docker(opts) => DockerExecConnection::new(opts, delegate, cx)
+                .await
+                .map(|connection| Arc::new(connection) as Arc<dyn RemoteConnection>),
+            #[cfg(any(test, feature = "test-support"))]
+            RemoteConnectionOptions::Mock(opts) => match cx.update(|cx| {
+                cx.default_global::<crate::transport::mock::MockConnectionRegistry>()
+                    .take(&opts)
+            }) {
+                Some(connection) => Ok(connection.await as Arc<dyn RemoteConnection>),
+                None => Err(anyhow!(
+                    "Mock connection not found. Call MockConnection::new() first."
+                )),
+            },
+        }
     }
 }
 

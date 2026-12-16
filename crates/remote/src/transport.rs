@@ -22,7 +22,7 @@ pub mod wsl;
 
 /// Parses the output of `uname -sm` to determine the remote platform.
 /// Takes the last line to skip possible shell initialization output.
-fn parse_platform(output: &str) -> Result<RemotePlatform> {
+pub fn parse_platform(output: &str) -> Result<RemotePlatform> {
     let output = output.trim();
     let uname = output.rsplit_once('\n').map_or(output, |(_, last)| last);
     let Some((os, arch)) = uname.split_once(" ") else {
@@ -59,7 +59,7 @@ fn parse_platform(output: &str) -> Result<RemotePlatform> {
 /// its detected OS.
 ///
 /// The output is parsed by [`parse_os_version`].
-pub(crate) fn os_version_command(os: RemoteOs) -> (&'static str, &'static [&'static str]) {
+pub fn os_version_command(os: RemoteOs) -> (&'static str, &'static [&'static str]) {
     match os {
         // Matches the `/etc/os-release` parsing in `client::telemetry::os_version`.
         RemoteOs::Linux => ("cat", &["/etc/os-release"]),
@@ -76,7 +76,7 @@ pub(crate) fn os_version_command(os: RemoteOs) -> (&'static str, &'static [&'sta
 /// is the product version (e.g. `"15.6.1"`); for Windows it is the
 /// `major.minor.build` version (e.g. `"10.0.19045"`). Returns `None` if nothing
 /// usable could be parsed.
-pub(crate) fn parse_os_version(os: RemoteOs, output: &str) -> Option<String> {
+pub fn parse_os_version(os: RemoteOs, output: &str) -> Option<String> {
     let output = output.trim();
     if output.is_empty() {
         return None;
@@ -145,7 +145,7 @@ fn parse_home_dir(output: &str) -> Option<String> {
     (home_dir.starts_with('/') && !home_dir.contains('\u{FFFD}')).then(|| home_dir.to_owned())
 }
 
-fn handle_rpc_messages_over_child_process_stdio(
+pub fn handle_rpc_messages_over_child_process_stdio(
     mut remote_proxy_process: Child,
     incoming_tx: UnboundedSender<Envelope>,
     mut outgoing_rx: UnboundedReceiver<Envelope>,
