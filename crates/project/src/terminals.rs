@@ -426,10 +426,14 @@ impl Project {
             let shell_kind = ShellKind::new(&shell_program, path_style.is_windows());
             let mut env = env_task.await.unwrap_or_default();
             env.extend(settings.env);
-            // Only local shells run on the Host: a remote shell would see this in its env.
-            if let Some(restore) = orkesto_restore.filter(|_| !is_via_remote) {
-                env.insert(terminal::orkesto::RESTORE_ENV.to_string(), restore.encode());
-            }
+            // Orkesto: every shell terminal (never a task) carries its restore — "" when it
+            // has none yet — so the transport can wrap a remote shell on its machine. The
+            // terminal builder takes it out locally; a remote transport that knows it takes
+            // it out before the shell (an unknown one leaks one env var, value a bare key).
+            env.insert(
+                terminal::orkesto::RESTORE_ENV.to_string(),
+                orkesto_restore.map(|r| r.encode()).unwrap_or_default(),
+            );
 
             let activation_script = maybe!(async {
                 for toolchain in toolchains {

@@ -1193,6 +1193,11 @@ impl TerminalBuilder {
             let mut orkesto_key = None;
             let mut orkesto_restored = false;
             let restore = env.remove(orkesto::RESTORE_ENV).and_then(|v| orkesto::Restore::decode(&v));
+            // Orkesto: the transport wrapped this remote shell on its machine and left the
+            // shim key here (see orkesto::REMOTE_KEY_ENV).
+            if let Some(key) = env.remove(orkesto::REMOTE_KEY_ENV) {
+                orkesto_key = key.parse().ok().filter(|_| is_remote_terminal);
+            }
             if let Some(hooks) = orkesto::hooks()
                 && task.is_none()
                 && completion_tx.is_none()

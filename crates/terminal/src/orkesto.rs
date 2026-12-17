@@ -11,6 +11,12 @@ use std::{path::Path, sync::OnceLock};
 /// terminal builder takes it out and hands it to [`Hooks::wrap`]; the shell never sees it.
 pub const RESTORE_ENV: &str = "ORKESTO_TERMINAL_RESTORE";
 
+/// Env var a remote transport sets on the local proxy command when it wrapped the remote
+/// shell itself (with that machine's orkesto-attach): the shim key, so the terminal saves
+/// and restores like a locally wrapped one. The builder takes it out; only the local proxy
+/// process would ever see it.
+pub const REMOTE_KEY_ENV: &str = "ORKESTO_TERMINAL_REMOTE_KEY";
+
 /// Which Host shell a new terminal should show, if it still runs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Restore {
