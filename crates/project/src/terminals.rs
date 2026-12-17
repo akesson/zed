@@ -528,8 +528,12 @@ impl Project {
             return self.create_terminal_shell(cwd, cx);
         }
         // Orkesto: a terminal that reattached to a Host shell has neither the directory's
-        // environment nor an activation script to copy: a new shell in its directory gets both.
-        if terminal.read(cx).orkesto_restored() {
+        // environment nor an activation script to copy: a new shell in its directory gets
+        // both. A remote shell wrapped on its machine always goes this way — its command
+        // carries a fixed shim id, so cloning it would mirror the same shell.
+        if terminal.read(cx).orkesto_restored()
+            || (self.is_via_remote_server() && terminal.read(cx).orkesto_key().is_some())
+        {
             let cwd = terminal.read(cx).working_directory().or(cwd);
             return self.create_terminal_shell(cwd, cx);
         }

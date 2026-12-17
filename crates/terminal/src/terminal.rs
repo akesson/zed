@@ -1194,9 +1194,22 @@ impl TerminalBuilder {
             let mut orkesto_restored = false;
             let restore = env.remove(orkesto::RESTORE_ENV).and_then(|v| orkesto::Restore::decode(&v));
             // Orkesto: the transport wrapped this remote shell on its machine and left the
-            // shim key here (see orkesto::REMOTE_KEY_ENV).
-            if let Some(key) = env.remove(orkesto::REMOTE_KEY_ENV) {
-                orkesto_key = key.parse().ok().filter(|_| is_remote_terminal);
+            // shim key here (see orkesto::REMOTE_KEY_ENV). ":restored" marks a reattach: the
+            // running shell must not be typed into (same rule as the local wrap below).
+            if let Some(v) = env.remove(orkesto::REMOTE_KEY_ENV)
+                && is_remote_terminal
+            {
+                let (key, restored) = match v.strip_suffix(":restored") {
+                    Some(key) => (key, true),
+                    None => (v.as_str(), false),
+                };
+                if let Ok(key) = key.parse() {
+                    orkesto_key = Some(key);
+                    orkesto_restored = restored;
+                    if restored {
+                        activation_script.clear();
+                    }
+                }
             }
             if let Some(hooks) = orkesto::hooks()
                 && task.is_none()
