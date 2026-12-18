@@ -2299,6 +2299,12 @@ fn parse_url_arg(arg: &str, cx: &App) -> String {
     match std::fs::canonicalize(Path::new(&arg)) {
         Ok(path) => format!("file://{}", path.display()),
         Err(_) => {
+            // Orkesto: an explicit iroh remote. The URL is the ssh-shaped flow whose host
+            // name crates/app/remote_iroh intercepts; alias the scheme at the one door CLI
+            // URLs come through, so everything downstream stays stock.
+            if let Some(rest) = arg.strip_prefix("iroh://") {
+                return format!("ssh://{rest}");
+            }
             if arg.starts_with("file://")
                 || arg.starts_with("zed://")
                 || arg.starts_with("zed-cli://")
