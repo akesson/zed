@@ -194,6 +194,11 @@ impl OpenRequest {
                 this.parse_git_commit_url(commit_path)?
             } else if url.starts_with("ssh://") {
                 this.parse_ssh_file_path(&url, cx)?
+            } else if let Some(rest) = url.strip_prefix("iroh://") {
+                // Orkesto: an explicit iroh remote — the ssh-shaped flow whose host name
+                // crates/app/remote_iroh intercepts. Every URL passes through here, cold
+                // launch and running app alike, so this is the one alias point.
+                this.parse_ssh_file_path(&format!("ssh://{rest}"), cx)?
             } else if let Some(zed_link) = parse_zed_link(&url, cx) {
                 match zed_link {
                     ZedLink::Channel { channel_id } => {
